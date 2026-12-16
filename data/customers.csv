@@ -104,3 +104,9 @@ customer_id,name,email,signup_date
 203,Felicia Hardy,black_cat@heist.org,2026-04-27
 204,J. Jonah Jameson,jjj@dailybugle.com,04-28-2026
 205,Robbie Robertson,robbie@dailybugle.com,2026-04-29
+206,Alice Johnson,alice.j@example.com,Dec 15 2026
+207,Bob Smith,bob.smith@example.com,2026/14/01
+208,Charlie Brown,not-an-email,2026-05-10
+209,Diana Prince,n/a,2026-06-12
+CUST-210,Evan Wright,evan.w@example.com,2026-07-01
+211,Fiona Glenanne,fiona.g@example.com,15/08/2026

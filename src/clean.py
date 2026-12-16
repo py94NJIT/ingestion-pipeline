@@ -1,5 +1,6 @@
 import logging
 import pandas as pd
+import re
 import readers.csv_reader as read
 from datetime import datetime
 
@@ -40,23 +41,28 @@ def clean_date(date_str: str) -> str:
     
 
 def transform_customer_record(row: dict) -> dict:
-    '''
-    function to call all clean functions on data for csv data
-    '''
+    """Transform and normalize CSV customer records, raising descriptive transformation errors."""
     try:
-        return {
-            "customer_id": int(row["customer_id"]),
-            "name": clean_string(row.get("name"), casing = "title"),
-            "email": clean_string(row.get("email"), casing = "lower"),
-            "signup_date": clean_date(row.get("signup_date"))
-
-        }
+        customer_id = int(row["customer_id"])
     except KeyError as e:
-        logger.error(f"Structural column footprint mapping missing: {e}")
-        raise DataTransformationError
-    except ValueError as e:
-        logger.error(f"Data type conversion failed: {e}")
-        raise DataTransformationError
+        raise DataTransformationError(f"Missing required column: {e}") from e
+    except (ValueError, TypeError) as e:
+        raise DataTransformationError(f"Invalid integer for customer_id='{row.get('customer_id')}': {e}") from e
+
+    name = clean_string(row.get("name"), casing="title")
+    email = clean_string(row.get("email"), casing="lower")
+
+    if not re.match(r"^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$", email):
+        raise DataTransformationError(f"Malformed email address format: '{email}'")
+
+    signup_date = clean_date(row.get("signup_date"))
+
+    return {
+        "customer_id": customer_id,
+        "name": name,
+        "email": email,
+        "signup_date": signup_date,
+    }
 
     
 def transform_manga_record(row: dict) -> dict:

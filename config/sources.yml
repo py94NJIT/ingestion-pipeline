@@ -12,6 +12,6 @@ sources:
   - name: top_manga_api
     type: api
     genre_id: 1             # Action Genre ID for Jikan API
-    max_pages: 6
+    max_pages: 10
     target_table: stg_manga
     pk: [manga_id]
