@@ -1,9 +1,14 @@
 import yaml
 import logging
+from dotenv import load_dotenv
 from readers import csv_reader, api_reader
 from validate import is_valid_customer, is_valid_manga
 from clean import transform_customer_record, transform_manga_record, DataTransformationError
 from load import load_clean_batch, load_rejected_record
+from ai_triage import save_triage_report, triage_rejected_records
+
+load_dotenv() 
+
 
 def setup_logging():
     log_format = "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
@@ -12,6 +17,7 @@ def setup_logging():
         logging.StreamHandler()
     ])
     return logging.getLogger("pipeline.main")
+
 
 if __name__ == "__main__":
     logger = setup_logging()
@@ -28,13 +34,13 @@ if __name__ == "__main__":
         if source["type"] == "csv":
             raw_rows = csv_reader.extract_csv(source["path"])
         elif source["type"] == "api":
-            # Extract dynamically using the max_pages config rule, fallback to 2 if missing
             pages_to_fetch = source.get("max_pages", 2)
             raw_rows = api_reader.extract_manga_by_genre(
                 genre_id=source["genre_id"], 
                 max_pages=pages_to_fetch
             )
         clean_batch_pool = []
+        rejected_batch_pool = []  # <--- Collects rejected rows + error reasons for AI triage
         
         # Initialize metrics tracking counters for this specific source loop
         total_input_rows = len(raw_rows)
@@ -51,10 +57,14 @@ if __name__ == "__main__":
                     clean_batch_pool.append(transform_func(r))
                     successful_loads += 1
                 except DataTransformationError as e:
-                    load_rejected_record(source["name"], r, f"Transformation Interruption: {e}")
+                    err_msg = f"Transformation Interruption: {e}"
+                    load_rejected_record(source["name"], r, err_msg)
+                    rejected_batch_pool.append({"raw_record": r, "error_reason": err_msg})
                     rejected_loads += 1
             else:
-                load_rejected_record(source["name"], r, "Missing baseline mandatory fields.")
+                err_msg = "Missing baseline mandatory fields."
+                load_rejected_record(source["name"], r, err_msg)
+                rejected_batch_pool.append({"raw_record": r, "error_reason": err_msg})
                 rejected_loads += 1
 
         # 3. Dynamic Staging Upsert Load Execution
@@ -64,8 +74,21 @@ if __name__ == "__main__":
                 table_name=source["target_table"], 
                 primary_key=source["pk"][0]
             )
+
+        # 4. AI Reject-Record Triage & Auto-Remediation
+        if rejected_batch_pool:
+            triage_report = triage_rejected_records(
+                rejected_records=rejected_batch_pool,
+                source_name=source["name"],
+            )
+            if triage_report:
+                save_triage_report(
+                    source_name=source["name"],
+                    rejected_count=rejected_loads,
+                    report=triage_report,
+                )
             
-        # 4. Print Structured Source Run Summary (Matches your requirements.md examples!)
+        # 5. Print Structured Source Run Summary
         logger.info(
             f"Run Summary for '{source['name']}': "
             f"total_rows={total_input_rows} | "
